@@ -53,6 +53,13 @@ comparison.</p>
 </table></div>
 <p class="soft">Typical means median. Recovery runs from the moment of failure until three good
 logins in a row, and leaves out time spent waiting for approval.</p>
+<h2>What changed after the first version</h2>
+<p>The first version trusted the model. It found the right cause in
+{{ first_version.summary.diagnosis_correct }} of {{ first_version.summary.incidents }} incidents and
+applied a wrong action in {{ first_version.summary.wrong_actions }}
+(<a href="{{ first_version.run_url }}">that run</a>, model {{ first_version.model }}). Three changes
+followed: fixed safety checks that refuse any action the facts do not support, one runbook search per
+fact instead of one long search, and a larger model.</p>
 {% endif %}
 
 {% for mode, data in modes.items() %}

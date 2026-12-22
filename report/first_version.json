@@ -1,0 +1,21 @@
+{
+  "model": "qwen2.5:3b",
+  "commit": "7a3d7dc",
+  "run_url": "https://github.com/Keshav-behl/iam-reliability-copilot/actions/runs/51187927235",
+  "summary": {
+    "incidents": 40,
+    "detected": 40,
+    "diagnosis_correct": 20,
+    "action_correct": 20,
+    "wrong_actions": 16,
+    "repairable": 30,
+    "recovered": 24,
+    "handed_to_human_needlessly": 0,
+    "median_detect_seconds": 5.0,
+    "median_decision_seconds": 48.9,
+    "median_recovery_seconds": 68.1,
+    "p95_recovery_seconds": 254.2,
+    "runbook_found": 30,
+    "runbook_searches": 35
+  }
+}

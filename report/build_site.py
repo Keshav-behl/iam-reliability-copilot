@@ -85,7 +85,9 @@ def main() -> None:
 
     drills = next(iter(args.results.rglob("drills.json")), None)
     server, repo = os.getenv("GITHUB_SERVER_URL"), os.getenv("GITHUB_REPOSITORY")
+    first_version = json.loads((Path(__file__).parent / "first_version.json").read_text())
     summary = {
+        "first_version": first_version,
         "modes": modes,
         "drills": json.loads(drills.read_text()) if drills else None,
         "model": os.getenv("MODEL_NAME", "not recorded"),
