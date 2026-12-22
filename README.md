@@ -5,6 +5,21 @@ finds the cause and repairs it. Everything runs in GitHub Actions, with no paid 
 
 **Results: https://keshav-behl.github.io/iam-reliability-copilot/**
 
+| 40 injected failures | First version | Current version | Plain rules |
+|---|---|---|---|
+| Cause identified first time | 20 | 34 | 40 |
+| Incidents with a wrong action | 16 | 0 | 0 |
+| Repairable failures recovered | 24 of 30 | 30 of 30 | 30 of 30 |
+| Typical recovery time | 68 s | 119 s | 15 s |
+
+From the runs for the [first](https://github.com/Keshav-behl/iam-reliability-copilot/actions/runs/51187927235)
+and [current](https://github.com/Keshav-behl/iam-reliability-copilot/actions/runs/51193688757) versions.
+
+**What this shows.** For known failures, plain rules are faster and more accurate, so they should go
+first. The model never recognised the failure that had no runbook. The fixed safety checks stopped
+all 15 of its attempts there and handed the problem to a human. Those checks, more than the model,
+are what make the agent safe to run.
+
 ## How it works
 
 ```
