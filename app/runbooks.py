@@ -15,9 +15,15 @@ class RunbookSearch:
             ids=[file.stem for file in files], documents=[file.read_text() for file in files]
         )
 
-    def find(self, evidence_text: str, count: int = 4) -> list[dict]:
-        found = self.collection.query(query_texts=[evidence_text], n_results=count)
-        return [
-            {"name": name, "text": text}
-            for name, text in zip(found["ids"][0], found["documents"][0])
-        ]
+    def find(self, facts: list[str], count: int = 5) -> list[dict]:
+        """Search once per fact and keep the runbooks with the closest single match."""
+        found = self.collection.query(query_texts=facts, n_results=3)
+        best: dict[str, tuple[float, str]] = {}
+        for names, texts, distances in zip(
+            found["ids"], found["documents"], found["distances"], strict=True
+        ):
+            for name, text, distance in zip(names, texts, distances, strict=True):
+                if name not in best or distance < best[name][0]:
+                    best[name] = (distance, text)
+        closest = sorted(best, key=lambda name: best[name][0])[:count]
+        return [{"name": name, "text": best[name][1]} for name in closest]

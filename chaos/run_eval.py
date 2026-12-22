@@ -51,7 +51,7 @@ def run_one(name: str) -> dict:
     if incident is None:
         return record
     first = incident["steps"][0] if incident["steps"] else {}
-    actions = [step["action"] for step in incident["steps"]]
+    actions = incident["actions"]  # only what actually ran
     record |= {
         "first_diagnosis": first.get("diagnosis"),
         "actions": actions,
@@ -61,6 +61,7 @@ def run_one(name: str) -> dict:
         "wrong_action": any(
             a not in (fault.action, "escalate_to_human", "no_action") for a in actions
         ),
+        "blocked_choices": sum(bool(s["blocked_because"]) for s in incident["steps"]),
         "runbook_found": fault.diagnosis in first.get("runbooks", []),
         "result": incident["result"],
         "error": incident.get("error"),

@@ -16,6 +16,8 @@ nginx (TLS) --> Keycloak --> Postgres              FastAPI: one open incident
                                                                v
      collect evidence --> find runbooks --> model picks a cause and one action
                                                                |
+                               safety checks: do the facts support it?
+                                                               |
                         low risk: run it      high risk: wait for approval
                                                                |
                    three good logins in a row? done.  If not, try once more.
@@ -25,11 +27,13 @@ nginx (TLS) --> Keycloak --> Postgres              FastAPI: one open incident
 2. Alerts say what users feel ("logins are failing"), never the cause.
 3. The agent (LangGraph) gathers facts: recent logins, containers, database speed, certificate
    expiry, service-account state and server logs. Credentials are removed first.
-4. It searches the runbooks in a local vector database (Chroma).
+4. It searches the runbooks in a local vector database (Chroma), one search per fact.
 5. The model picks one cause and one action from a fixed list. It cannot write a command.
-6. Risky actions pause until someone approves them.
-7. The incident closes only after three good logins in a row.
-8. Every decision goes into a log where each entry includes the hash of the one before.
+6. Fixed safety checks refuse any action the facts do not support. The model is told why and may
+   choose again. After three refusals a human takes over.
+7. Risky actions pause until someone approves them.
+8. The incident closes only after three good logins in a row.
+9. Every decision goes into a log where each entry includes the hash of the one before.
 
 ## What gets broken
 
@@ -75,7 +79,7 @@ Passwords are generated for each environment and never stored in the repository.
 
 | Folder | Contents |
 |---|---|
-| `app/` | Evidence, runbook search, decisions, agent flow, allowed actions, audit log, API |
+| `app/` | Evidence, runbook search, decisions, safety checks, agent flow, allowed actions, audit log, API |
 | `probe/` | The test login |
 | `lifecycle/` | Certificate renewal, secret rotation, backup and restore drill |
 | `chaos/` | Failures and the evaluation |

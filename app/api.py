@@ -35,7 +35,7 @@ class Service:
             incident_id = uuid.uuid4().hex[:8]
             self.incidents[incident_id] = {
                 "id": incident_id, "alert": alert, "status": "running", "opened": time.time(),
-                "approval_wait_seconds": 0.0, "steps": [], "result": None,
+                "approval_wait_seconds": 0.0, "steps": [], "actions": [], "result": None,
             }  # fmt: skip
         audit.record("opened", incident=incident_id, alert=alert)
         self._start(incident_id, {"alert": alert})
@@ -59,6 +59,7 @@ class Service:
             thread = {"configurable": {"thread_id": incident_id}}
             state = self.agent.invoke(value, thread)
             incident["steps"] = state.get("steps", [])
+            incident["actions"] = state.get("tried", [])
             if "__interrupt__" in state:
                 incident["asked"] = time.time()
                 incident["request"] = state["__interrupt__"][0].value

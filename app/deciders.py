@@ -7,7 +7,7 @@ import httpx
 from openai import OpenAI
 from pydantic import BaseModel, ValidationError
 
-from app import config
+from app import checks, config, evidence
 from app.actions import ACTIONS, DIAGNOSES
 
 
@@ -20,7 +20,7 @@ class Decision(BaseModel):
 
 
 class Decider(Protocol):
-    def decide(self, evidence_text: str, runbooks: list[dict], tried: list[str]) -> Decision: ...
+    def decide(self, facts: dict, runbooks: list[dict], notes: list[str]) -> Decision: ...
 
 
 SYSTEM_PROMPT = """You are the on-call engineer for a login service.
@@ -55,11 +55,11 @@ class ModelDecider:
             base_url, key = "http://localhost:11434/v1", "not-needed"
         self.client = OpenAI(base_url=base_url, api_key=key, timeout=240, max_retries=1)
 
-    def decide(self, evidence_text: str, runbooks: list[dict], tried: list[str]) -> Decision:
+    def decide(self, facts: dict, runbooks: list[dict], notes: list[str]) -> Decision:
         books = "\n\n".join(book["text"] for book in runbooks)
-        user = f"<evidence>\n{evidence_text}\n</evidence>\n\n<runbooks>\n{books}\n</runbooks>"
-        if tried:
-            user += f"\n\nAlready tried without success: {', '.join(tried)}."
+        user = f"<evidence>\n{evidence.as_text(facts)}\n</evidence>\n\n<runbooks>\n{books}\n</runbooks>"
+        if notes:
+            user += "\n\nYour earlier choices did not work:\n- " + "\n- ".join(notes)
         reply = self.client.chat.completions.create(
             model=self.model,
             temperature=0,
@@ -84,39 +84,23 @@ def parse(text: str) -> Decision:
 
 
 class RulesDecider:
-    """If/else checks over the same evidence, as an honest baseline for the model."""
+    """Pick the first fix whose safety check holds: an honest baseline for the model."""
 
-    def decide(self, evidence_text: str, runbooks: list[dict], tried: list[str]) -> Decision:
-        text = evidence_text
-        logins = [x for x in text.splitlines() if x.startswith(("  - succeeded", "  - FAILED"))]
-        checks = [
-            ("(postgres) is exited" in text, "database_down", "restart_database"),
-            ("(keycloak) is exited" in text, "identity_server_down", "restart_identity_server"),
-            ("(nginx) is exited" in text, "unknown", "escalate_to_human"),
-            ("tls_certificate: EXPIRED" in text, "certificate_expired", "renew_certificate"),
-            (
-                "service_account: DISABLED" in text,
-                "service_account_disabled",
-                "enable_service_account",
-            ),
-            ("HTTP 401" in text, "service_secret_mismatch", "rotate_service_secret"),
-            (_query_ms(text) > 100, "database_slow", "reset_database_connection"),
-            (
-                len(logins) >= 3 and all("succeeded in 0." in x for x in logins[-3:]),
-                "no_incident",
-                "no_action",
-            ),
-        ]
-        for matched, diagnosis, action in checks:
-            if matched and action not in tried:
+    ORDER = (
+        ("restart_database", "database_down"),
+        ("restart_identity_server", "identity_server_down"),
+        ("renew_certificate", "certificate_expired"),
+        ("enable_service_account", "service_account_disabled"),
+        ("rotate_service_secret", "service_secret_mismatch"),
+        ("reset_database_connection", "database_slow"),
+        ("no_action", "no_incident"),
+    )
+
+    def decide(self, facts: dict, runbooks: list[dict], notes: list[str]) -> Decision:
+        for action, diagnosis in self.ORDER:
+            if checks.objection(action, facts) is None:
                 return Decision(reasoning="Matched a rule.", diagnosis=diagnosis, action=action)
         return escalate("No rule matched.")
-
-
-def _query_ms(text: str) -> float:
-    if "one query takes " not in text:
-        return 0
-    return float(text.split("one query takes ")[1].split(" ")[0])
 
 
 def create() -> Decider:

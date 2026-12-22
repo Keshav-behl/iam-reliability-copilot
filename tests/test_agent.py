@@ -13,22 +13,35 @@ FIRING = {"alerts": [{"status": "firing", "labels": {"alertname": "LoginFailing"
 
 class FakeDecider:
     def __init__(self, *decisions):
-        self.decisions, self.tried = list(decisions), []
+        self.decisions, self.notes = list(decisions), []
 
-    def decide(self, evidence_text, runbooks, tried):
-        self.tried.append(list(tried))
+    def decide(self, facts, runbooks, notes):
+        self.notes.append(list(notes))
         diagnosis, action = self.decisions.pop(0)
         return Decision(reasoning="test", diagnosis=diagnosis, action=action)
 
 
 class FakeSearch:
-    def find(self, text):
+    def find(self, facts):
         return [{"name": "book", "text": "text"}]
+
+
+def facts(down=(), logins="FAILED in 0.1s HTTP 502", certificate="EXPIRED 24 hours ago"):
+    names = ("gateway", "identity server", "database")
+    return {
+        "recent_logins": [logins] * 5,
+        "containers": {name: "exited" if name in down else "running" for name in names},
+        "identity_server": "ready",
+        "database": "reachable and fast, one query takes 1 ms (normal is under 10 ms)",
+        "tls_certificate": certificate,
+        "service_account": "enabled",
+        "identity_server_logs": [],
+    }
 
 
 @pytest.fixture
 def make():
-    def build(*decisions, recoveries=(True,)):
+    def build(*decisions, recoveries=(True,), down=("identity server", "database")):
         ran, results = [], list(recoveries)
         actions = {
             name: Action(a.description, a.needs_approval, lambda n=name: ran.append(n))
@@ -36,7 +49,7 @@ def make():
         }
         decider = FakeDecider(*decisions)
         agent = graph.build(
-            decider, FakeSearch(), lambda: {"a": "b"}, lambda: results.pop(0), actions
+            decider, FakeSearch(), lambda: facts(down), lambda: results.pop(0), actions
         )
         return TestClient(create_app(Service(agent))), ran, decider
 
@@ -86,7 +99,8 @@ def test_failed_fix_is_retried_once_with_memory_of_what_was_tried(make):
     )
     client.post("/alerts", json=FIRING)
     assert wait(client, "closed")["result"] == "recovered"
-    assert decider.tried == [[], ["restart_identity_server"]]
+    assert decider.notes[0] == []
+    assert "restart_identity_server ran but" in decider.notes[1][0]
 
 
 def test_agent_stops_after_two_failed_fixes(make):
@@ -131,3 +145,23 @@ def test_audit_log_detects_edits(make):
     text = config.AUDIT_FILE.read_text()
     config.AUDIT_FILE.write_text(text.replace("restart_identity_server", "no_action", 1))
     assert not audit.verify()
+
+
+def test_choice_the_facts_do_not_support_never_runs(make):
+    client, ran, decider = make(
+        ("database_down", "restart_database"),
+        ("identity_server_down", "restart_identity_server"),
+        down=("identity server",),
+    )
+    client.post("/alerts", json=FIRING)
+    assert wait(client, "closed")["result"] == "recovered"
+    assert ran == ["restart_identity_server"]
+    assert "already running" in decider.notes[1][0]
+
+
+def test_human_takes_over_after_three_refused_choices(make):
+    wrong = ("database_down", "restart_database")
+    client, ran, _ = make(wrong, wrong, wrong, down=())
+    client.post("/alerts", json=FIRING)
+    assert wait(client, "closed")["result"] == "escalated"
+    assert ran == []

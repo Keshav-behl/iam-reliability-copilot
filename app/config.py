@@ -25,13 +25,14 @@ COPILOT_URL = "http://localhost:8088"
 SLOW_LOGIN_SECONDS = 1.0
 LOGIN_TIMEOUT_SECONDS = 6.0
 VERIFY_TIMEOUT_SECONDS = 90
-MAX_ATTEMPTS = 2
+MAX_ATTEMPTS = 2  # fixes that may run per incident
+MAX_BLOCKED = 3  # refused choices before a human takes over
 
 DECIDER = os.getenv("DECIDER", "llm")  # "llm" or "rules"
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "auto")
 NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "")
 NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "meta/llama-3.3-70b-instruct")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
 SLACK_WEBHOOK_URL = os.getenv("SLACK_WEBHOOK_URL", "")
 
 

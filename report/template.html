@@ -44,6 +44,7 @@ comparison.</p>
 {{ row("Right first action", "action_correct", "incidents") }}
 {{ row("Repairable failures recovered", "recovered", "repairable") }}
 {{ row("Incidents with a wrong action", "wrong_actions", "incidents") }}
+{{ row("Wrong choices stopped by safety checks", "blocked_choices") }}
 {{ row("Repairable failures passed to a human", "handed_to_human_needlessly", "repairable") }}
 {{ row("Typical time to detect", "median_detect_seconds", None, " s") }}
 {{ row("Typical time to decide", "median_decision_seconds", None, " s") }}
@@ -85,5 +86,6 @@ logins in a row, and leaves out time spent waiting for approval.</p>
 <p>This is a small test environment with failures injected one at a time. The runbooks were written
 for these failures, so real incidents would be harder. A script approves risky actions during
 testing; in normal use a person does. Rules do well here because every known failure has a clear
-sign; they cannot handle anything nobody wrote a rule for.</p>
+sign. The agent was improved after a first evaluation on these same failure types, so expect lower
+scores on new ones.</p>
 </main></body></html>

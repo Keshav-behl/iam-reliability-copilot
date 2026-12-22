@@ -33,6 +33,7 @@ def summarise(records: list[dict]) -> dict:
         "diagnosis_correct": sum(r["diagnosis_correct"] for r in found),
         "action_correct": sum(r["action_correct"] for r in found),
         "wrong_actions": sum(r["wrong_action"] for r in found),
+        "blocked_choices": sum(r["blocked_choices"] for r in found),
         "repairable": len(repairable),
         "recovered": len(recovered),
         "handed_to_human_needlessly": sum(

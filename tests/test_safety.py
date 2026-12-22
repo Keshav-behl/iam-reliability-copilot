@@ -2,10 +2,14 @@
 
 import json
 
+import pytest
+
 from app import config, evidence
 from app.actions import ACTIONS, DIAGNOSES
+from app.checks import CHECKS
 from app.deciders import SYSTEM_PROMPT, RulesDecider, parse
 from chaos.faults import FAULTS
+from tests.test_agent import facts
 
 
 def test_action_outside_the_list_is_escalated():
@@ -40,7 +44,31 @@ def test_risky_actions_need_approval():
     assert risky == {"restart_database", "rotate_service_secret", "enable_service_account"}
 
 
-def test_rules_do_not_repeat_a_failed_action():
-    text = "containers: database (postgres) is exited"
-    assert RulesDecider().decide(text, [], []).action == "restart_database"
-    assert RulesDecider().decide(text, [], ["restart_database"]).action == "escalate_to_human"
+GOOD = "succeeded in 0.1s"
+
+
+@pytest.mark.parametrize(
+    ("change", "action"),
+    [
+        ({"down": ("database",)}, "restart_database"),
+        ({"down": ("identity server",)}, "restart_identity_server"),
+        ({"certificate": "EXPIRED 24 hours ago"}, "renew_certificate"),
+        ({"logins": "FAILED in 0.1s HTTP 401: invalid_client"}, "rotate_service_secret"),
+        ({"logins": GOOD}, "no_action"),
+        ({"logins": "succeeded but SLOW in 2.0s"}, "escalate_to_human"),
+        ({"down": ("gateway",)}, "escalate_to_human"),
+    ],
+)
+def test_rules_pick_the_supported_action(change, action):
+    known = facts(**{"certificate": "valid for 30 more days", **change})
+    assert RulesDecider().decide(known, [], []).action == action
+
+
+def test_every_repair_has_a_safety_check():
+    assert set(CHECKS) == set(ACTIONS) - {"escalate_to_human"}
+
+
+def test_search_uses_short_separate_facts():
+    searches = evidence.facts_to_search(facts(down=("database",)))
+    assert "database container: NOT RUNNING (exited)" in searches
+    assert all(len(text) <= 300 for text in searches)

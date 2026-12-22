@@ -10,7 +10,7 @@ python -m probe.synthetic_login
 
 provider="${LLM_PROVIDER:-auto}"
 if [ "${DECIDER:-llm}" = llm ] && { [ "$provider" = ollama ] || { [ "$provider" = auto ] && [ -z "${NVIDIA_API_KEY:-}" ]; }; }; then
-  model="${OLLAMA_MODEL:-qwen2.5:3b}"
+  model="${OLLAMA_MODEL:-qwen2.5:7b}"
   docker run -d --name ollama -p 127.0.0.1:11434:11434 -e OLLAMA_KEEP_ALIVE=-1 \
     -e OLLAMA_CONTEXT_LENGTH=4096 ollama/ollama:0.12.3
   timeout 90 sh -c 'until curl -sf localhost:11434/api/tags >/dev/null; do sleep 1; done'

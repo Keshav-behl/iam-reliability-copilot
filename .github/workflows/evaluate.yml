@@ -6,7 +6,7 @@ concurrency: { group: pages, cancel-in-progress: false }
 env:
   LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'auto' }}
   NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct' }}
-  OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL || 'qwen2.5:3b' }}
+  OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL || 'qwen2.5:7b' }}
 jobs:
   # Each job gets its own fresh login service and runs every failure once, in its own order.
   incidents:

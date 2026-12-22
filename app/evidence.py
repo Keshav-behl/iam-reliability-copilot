@@ -16,6 +16,10 @@ SECRET_PATTERNS = [
         r"\1[removed]",
     ),
 ]
+GATEWAY, IDENTITY, DATABASE = "gateway", "identity server", "database"
+CONTAINERS = {GATEWAY: "nginx", IDENTITY: "keycloak", DATABASE: "postgres"}
+SLOW_QUERY_MS = 100
+
 IMPORTANT_LOG = re.compile(r"\b(WARN|ERROR|FATAL)\b")
 
 
@@ -30,7 +34,7 @@ def _recent_logins(count: int = 5) -> list[str]:
     lines = []
     for _ in range(count):
         result = login()
-        status = "succeeded" if result.ok else "FAILED"
+        status = "succeeded" if result.good else "succeeded but SLOW" if result.ok else "FAILED"
         lines.append(redact(f"{status} in {result.seconds:.1f}s {result.error}".strip()))
         time.sleep(1)
     return lines
@@ -44,7 +48,9 @@ def _database() -> str:
         ) as connection:  # fmt: skip
             started = time.monotonic()
             connection.execute("SELECT 1")
-            return f"reachable, one query takes {(time.monotonic() - started) * 1000:.0f} ms"
+            took = (time.monotonic() - started) * 1000
+            speed = "SLOW" if took > SLOW_QUERY_MS else "fast"
+            return f"reachable and {speed}, one query takes {took:.0f} ms (normal is under 10 ms)"
     except psycopg.Error:
         return "NOT reachable"
 
@@ -90,9 +96,7 @@ def collect(log_window_seconds: int = 25) -> dict:
     return {
         "recent_logins": logins,
         "containers": {
-            "gateway (nginx)": stack.container_state("nginx"),
-            "identity server (keycloak)": stack.container_state("keycloak"),
-            "database (postgres)": stack.container_state("postgres"),
+            name: stack.container_state(service) for name, service in CONTAINERS.items()
         },
         "identity_server": _identity_server_ready(),
         "database": _database(),
@@ -102,11 +106,20 @@ def collect(log_window_seconds: int = 25) -> dict:
     }
 
 
+def facts_to_search(facts: dict) -> list[str]:
+    """One short search per fact. A single long search would be cut off by the embedding model."""
+    lines = [line.strip(" -") for line in as_text(facts).splitlines()]
+    return list(dict.fromkeys(line[:300] for line in lines if line and not line.endswith(":")))
+
+
 def as_text(evidence: dict) -> str:
     lines = []
     for name, value in evidence.items():
         if isinstance(value, dict):
-            lines += [f"{name}: {key} is {state}" for key, state in value.items()]
+            lines += [
+                f"{key} container: {'running' if state == 'running' else f'NOT RUNNING ({state})'}"
+                for key, state in value.items()
+            ]
         elif isinstance(value, list):
             lines.append(f"{name}:")
             lines += [f"  - {item}" for item in value] or ["  (none)"]
