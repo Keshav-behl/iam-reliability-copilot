@@ -1,0 +1,11 @@
+route:
+  receiver: copilot
+  group_by: [alertname]
+  group_wait: 0s
+  group_interval: 1s
+  repeat_interval: 10m
+receivers:
+  - name: copilot
+    webhook_configs:
+      - url: http://host.docker.internal:8088/alerts
+        send_resolved: true

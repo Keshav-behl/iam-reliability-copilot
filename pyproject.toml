@@ -1,0 +1,10 @@
+[tool.ruff]
+line-length = 100
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff.lint]
+# Broad catches are deliberate at the edges: a failed login, repair or agent run is data here.
+ignore = ["BLE001", "PLW1510", "SIM117"]

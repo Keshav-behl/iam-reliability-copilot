@@ -1,0 +1,78 @@
+name: Evaluate and publish
+on:
+  workflow_dispatch:
+  push:
+    tags: ["eval-*"]
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: false }
+env:
+  LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'auto' }}
+  NVIDIA_MODEL: ${{ vars.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct' }}
+  OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL || 'qwen2.5:3b' }}
+jobs:
+  # Each job gets its own fresh login service and runs every failure once, in its own order.
+  incidents:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        decider: [llm, rules]
+        seed: [1, 2, 3, 4, 5]
+    env:
+      DECIDER: ${{ matrix.decider }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: ./scripts/start.sh
+      - run: python -m chaos.run_eval --seed ${{ matrix.seed }}
+      - if: always()
+        run: ./scripts/logs.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "incidents-${{ matrix.decider }}-${{ matrix.seed }}", path: results }
+
+  drills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: { DECIDER: rules }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: ./scripts/start.sh
+      - run: curl -sf -X POST localhost:8088/maintenance/on
+      - run: python -m lifecycle.drills --times 10
+      - if: always()
+        run: ./scripts/logs.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: drills, path: results }
+
+  publish:
+    needs: [incidents, drills]
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    env: { HAS_KEY: "${{ secrets.NVIDIA_API_KEY != '' }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with: { path: results }
+      - run: |
+          if [ "$LLM_PROVIDER" = nvidia ] || { [ "$LLM_PROVIDER" = auto ] && [ "$HAS_KEY" = true ]; }
+          then export MODEL_NAME="$NVIDIA_MODEL"; else export MODEL_NAME="$OLLAMA_MODEL"; fi
+          python -m report.build_site
+          { echo '```json'; cat site/summary.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: summary, path: site }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: deploy
+        uses: actions/deploy-pages@v4

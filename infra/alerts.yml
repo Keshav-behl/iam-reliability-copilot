@@ -1,0 +1,20 @@
+# Alerts describe what users feel (logins failing or slow), not the cause.
+# Finding the cause is the agent's job.
+groups:
+  - name: login
+    rules:
+      - record: login:good_ratio_5m
+        expr: sum(rate(login_attempts_total{result="good"}[5m])) / sum(rate(login_attempts_total[5m]))
+      - alert: LoginFailing
+        expr: login_success == 0
+        for: 3s
+        annotations: { summary: "The test login is failing" }
+      - alert: LoginSlow
+        expr: login_success == 1 and login_latency_seconds > 1
+        for: 5s
+        annotations: { summary: "The test login takes longer than 1 second" }
+      - alert: CertificateExpiringSoon
+        expr: certificate_expiry_seconds > 0 and certificate_expiry_seconds < 72 * 3600
+        for: 1m
+        labels: { page: "no" }
+        annotations: { summary: "The TLS certificate expires within 72 hours" }

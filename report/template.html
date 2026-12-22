@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IAM Reliability Copilot: results</title>
+<style>
+  :root { --ink:#16202b; --soft:#5a6775; --line:#d9dfe5; --page:#fbfcfd; --mark:#0b6e63; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#e6ebf0; --soft:#9aa7b4; --line:#2c3742; --page:#12181f; --mark:#5cc9ba; }
+  }
+  body { margin:0; background:var(--page); color:var(--ink); font:16px/1.6 system-ui, sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:48px 20px 80px; }
+  h1 { font-size:2rem; line-height:1.2; margin:0 0 12px; }
+  h2 { font-size:1.25rem; margin:48px 0 8px; }
+  p { max-width:68ch; } a { color:var(--mark); } .soft { color:var(--soft); }
+  .scroll { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; margin-top:12px; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:9px 14px 9px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--soft); font-weight:600; font-size:.88rem; }
+  td.n, th.n { text-align:right; white-space:nowrap; }
+</style>
+</head>
+<body><main>
+<h1>Can an AI agent repair a broken login service?</h1>
+<p>This project runs a real login service (Keycloak), breaks it on purpose, and measures whether an
+AI agent finds the cause and applies the right fix. Plain if/else rules face the same failures for
+comparison.</p>
+<p class="soft">Model: {{ model }}.
+{% if run_url %}Every number comes from <a href="{{ run_url }}">this GitHub Actions run</a>
+(commit {{ commit }}). <a href="{{ repo_url }}">Source code</a> ·{% endif %}
+<a href="summary.json">Raw summary</a></p>
+
+{% set names = {"llm": "AI agent", "rules": "Plain rules"} %}
+{% if modes %}
+<h2>Overall</h2>
+<div class="scroll"><table>
+<tr><th></th>{% for mode in modes %}<th class="n">{{ names[mode] }}</th>{% endfor %}</tr>
+{% macro row(title, top, bottom=None, unit="") %}
+<tr><td>{{ title }}</td>{% for mode in modes.values() %}{% set s = mode.summary %}
+<td class="n">{{ s[top] if s[top] is not none else "–" }}{{ unit }}{% if bottom %} of {{ s[bottom] }}{% endif %}</td>{% endfor %}</tr>
+{% endmacro %}
+{{ row("Cause identified first time", "diagnosis_correct", "incidents") }}
+{{ row("Right first action", "action_correct", "incidents") }}
+{{ row("Repairable failures recovered", "recovered", "repairable") }}
+{{ row("Incidents with a wrong action", "wrong_actions", "incidents") }}
+{{ row("Repairable failures passed to a human", "handed_to_human_needlessly", "repairable") }}
+{{ row("Typical time to detect", "median_detect_seconds", None, " s") }}
+{{ row("Typical time to decide", "median_decision_seconds", None, " s") }}
+{{ row("Typical time to recover", "median_recovery_seconds", None, " s") }}
+{{ row("Slow-case time to recover (95th percentile)", "p95_recovery_seconds", None, " s") }}
+</table></div>
+<p class="soft">Typical means median. Recovery runs from the moment of failure until three good
+logins in a row, and leaves out time spent waiting for approval.</p>
+{% endif %}
+
+{% for mode, data in modes.items() %}
+<h2>{{ names[mode] }}, by failure</h2>
+<div class="scroll"><table>
+<tr><th>Failure</th><th class="n">Cause found</th><th class="n">Right action</th><th class="n">Typical time</th><th>Mistaken for</th></tr>
+{% for r in data.by_fault if r.runs %}
+<tr><td>{{ r.label }}</td><td class="n">{{ r.diagnosis_correct }} of {{ r.runs }}</td>
+<td class="n">{{ r.action_correct }} of {{ r.runs }}</td>
+<td class="n">{{ r.median_seconds if r.median_seconds is not none else "–" }} s</td>
+<td>{{ r.mistaken_for | map("replace", "_", " ") | join(", ") }}</td></tr>
+{% endfor %}
+</table></div>
+{% endfor %}
+
+{% if drills %}
+<h2>Routine changes and disaster recovery</h2>
+<div class="scroll"><table>
+<tr><th>Drill</th><th>Result</th></tr>
+<tr><td>Certificate renewed {{ drills.certificate.renewals }} times under constant logins</td>
+<td>{{ drills.certificate.failed }} of {{ drills.certificate.logins }} logins failed</td></tr>
+<tr><td>Service secret rotated {{ drills.secret.rotations }} times under constant logins</td>
+<td>{{ drills.secret.failed }} of {{ drills.secret.logins }} logins failed</td></tr>
+<tr><td>Database destroyed, then restored from backup</td>
+<td>Logins back after {{ drills.restore.restore_seconds }} s. Changes from the
+{{ drills.restore.data_loss_window_seconds }} s after the backup were lost.</td></tr>
+</table></div>
+{% endif %}
+
+<h2>Limits</h2>
+<p>This is a small test environment with failures injected one at a time. The runbooks were written
+for these failures, so real incidents would be harder. A script approves risky actions during
+testing; in normal use a person does. Rules do well here because every known failure has a clear
+sign; they cannot handle anything nobody wrote a rule for.</p>
+</main></body></html>

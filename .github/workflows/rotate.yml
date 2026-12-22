@@ -1,0 +1,19 @@
+name: Rotate identity credentials (demo)
+# Shows a change-approval gate. Add yourself as a required reviewer of the "identity-change"
+# environment (Settings > Environments) and GitHub pauses this run until you approve it.
+on: { workflow_dispatch: }
+permissions: { contents: read }
+jobs:
+  rotate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: identity-change
+    env: { DECIDER: rules }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: ./scripts/start.sh
+      - run: python -c "from lifecycle import certs, service_secrets; certs.renew(); service_secrets.rotate()"
+      - run: python -m probe.synthetic_login
